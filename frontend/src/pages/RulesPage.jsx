@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { usePermissions } from '../auth.jsx';
 import { METHOD_LABEL } from '../format.js';
 import { ErrorBox, SeverityBadge, Switch } from '../components/common.jsx';
 import RuleForm from './RuleForm.jsx';
@@ -7,6 +8,7 @@ import ThreatResults from './ThreatResults.jsx';
 
 /** 위협 탐지 규칙 (목업 Rules.html) — 탭1: 규칙 관리(5.1), 탭2: 탐지 결과(5.3) */
 export default function RulesPage() {
+  const { isAdmin } = usePermissions(); // 규칙 등록 · 수정 · 삭제 · 활성화는 설정 변경(관리자)
   const [tab, setTab] = useState('rules');
   const [rules, setRules] = useState([]);
   const [codes, setCodes] = useState({ logTypes: [], eventTypes: [] });
@@ -70,7 +72,7 @@ export default function RulesPage() {
           <h1>위협 탐지 규칙</h1>
           <div className="muted sub">활성화된 규칙만 정규화 이벤트에 적용 · 조건 충족 시 위협 이벤트와 경보 생성</div>
         </div>
-        <button type="button" className="btn pri" onClick={startCreate}>규칙 등록</button>
+        {isAdmin && <button type="button" className="btn pri" onClick={startCreate}>규칙 등록</button>}
       </header>
 
       <div className="tabs" role="tablist" aria-label="탐지 탭">
@@ -110,10 +112,14 @@ export default function RulesPage() {
                       <td>{METHOD_LABEL[r.detectMethod]}</td>
                       <td className="mono" style={{ fontSize: 12, whiteSpace: 'normal', minWidth: 180, wordBreak: 'break-all' }}>{r.conditionText}</td>
                       <td><SeverityBadge value={r.severity} /></td>
-                      <td><Switch on={r.active} onChange={(v) => toggle(r, v)} /></td>
+                      <td><Switch on={r.active} disabled={!isAdmin} onChange={(v) => toggle(r, v)} /></td>
                       <td style={{ textAlign: 'right' }}>
-                        <button type="button" className="btn sm" onClick={() => startEdit(r)}>수정</button>{' '}
-                        <button type="button" className="btn sm danger" onClick={() => remove(r)}>삭제</button>
+                        {isAdmin && (
+                          <>
+                            <button type="button" className="btn sm" onClick={() => startEdit(r)}>수정</button>{' '}
+                            <button type="button" className="btn sm danger" onClick={() => remove(r)}>삭제</button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -121,6 +127,7 @@ export default function RulesPage() {
               </table>
             </div>
           </div>
+          {isAdmin ? (
           <RuleForm
             key={formKey}
             rule={editing}
@@ -129,6 +136,9 @@ export default function RulesPage() {
             onSaved={onSaved}
             onCancel={startCreate}
           />
+          ) : (
+            <div className="card side-card muted">탐지 규칙 등록 · 수정 · 삭제는 관리자만 할 수 있습니다.</div>
+          )}
         </div>
       ) : (
         <ThreatResults />

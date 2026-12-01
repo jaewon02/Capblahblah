@@ -84,7 +84,7 @@ function Evidence({ detail }) {
         <span className="muted">적용 조건</span>
         <span className="mono">{evidence?.cond ?? '-'}</span>
         <span className="muted">관측값</span>
-        <span className="mono" style={{ color: '#FFB677' }}>{evidence?.observed ?? '-'}</span>
+        <span className="mono" style={{ color: 'var(--high)' }}>{evidence?.observed ?? '-'}</span>
         <span className="muted">위험 등급</span>
         <span><SeverityBadge value={threat.severity} /></span>
         <span className="muted">경보</span>

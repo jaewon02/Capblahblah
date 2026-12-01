@@ -69,3 +69,80 @@ export function todayIso() {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** 전체 일시 "2026-11-23 14:31:02" (브라우저 시간대 = KST) */
+export function formatDateTime(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function formatBytes(n) {
+  if (n == null) return '-';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+export const ROLE_LABEL = { ADMIN: '관리자', ANALYST: '분석가', VIEWER: '조회 전용' };
+
+export const COLLECT_METHODS = [
+  { value: 'SYSLOG', label: 'Syslog 수신' },
+  { value: 'REST_API', label: 'REST API 수집' },
+  { value: 'FILE_UPLOAD', label: '파일 업로드' },
+];
+
+// collect_job.status
+export const JOB_STATUS = {
+  RUNNING: { label: '수집 중', cls: 'low' },
+  SUCCESS: { label: '성공', cls: 'ok' },
+  PARTIAL: { label: '일부 실패', cls: 'med' },
+  FAIL: { label: '실패', cls: 'crit' },
+};
+
+// raw_log.parse_status
+export const PARSE_STATUS = {
+  PENDING: { label: '파싱 대기', cls: 'info' },
+  SUCCESS: { label: '성공', cls: 'ok' },
+  FAIL: { label: '실패', cls: 'crit' },
+};
+
+// severity_override.status
+export const OVERRIDE_STATUS = {
+  PENDING: { label: '대기', cls: 'med' },
+  APPROVED: { label: '승인', cls: 'ok' },
+  REJECTED: { label: '반려', cls: 'info' },
+};
+
+// login_history.result
+export const LOGIN_RESULT = {
+  SUCCESS: { label: '성공', cls: 'ok' },
+  FAIL: { label: '실패', cls: 'crit' },
+  LOCKED: { label: '잠김', cls: 'high' },
+  LOGOUT: { label: '로그아웃', cls: 'info' },
+  EXPIRED: { label: '세션 만료', cls: 'info' },
+};
+
+export const AUDIT_ACTION = {
+  CREATE: '등록', UPDATE: '수정', DELETE: '삭제', APPROVE: '승인', REJECT: '반려', LOCK: '잠금',
+  PASSWORD_CHANGE: '비밀번호 변경',
+};
+
+export const SERVICE_STATUS = {
+  UP: { label: '정상', cls: 'ok' },
+  DEGRADED: { label: '일부 장애', cls: 'med' },
+  DOWN: { label: '중지', cls: 'crit' },
+};
+
+/** 'YYYY-MM-DD' 를 n일 이동 */
+export function shiftDate(isoDate, days) {
+  const d = new Date(`${isoDate}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}

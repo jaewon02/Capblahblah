@@ -1,4 +1,11 @@
 ### VS Code REST Client · IntelliJ HTTP Client — 각 요청 위의 Send Request / ▶ 로 실행
+### /api/dev/** 외의 API 는 로그인 세션(쿠키)이 필요합니다. 먼저 0) 로그인을 실행하면 이후 요청에 쿠키가 붙습니다.
+
+### 0) 로그인 (더미 데이터 계정. 새 DB 는 python -m alarm.cli create-user admin 으로 만든 계정)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{ "loginId": "admin", "password": "Siem!Test2026" }
 
 ### 1) 테스트 이벤트 넣기 (dev 프로필 전용) — SSH 무차별 대입 15건
 POST http://localhost:8080/api/dev/simulate/ssh-bruteforce
@@ -46,3 +53,26 @@ Content-Type: application/json
   "thresholdCount": 20,
   "severity": "HIGH"
 }
+
+### 8) 대시보드 (조회 기간 1H | 24H | 7D)
+GET http://localhost:8080/api/dashboard?period=24H
+
+### 9) 원본 로그 검색 · 정규화 이벤트 검색
+GET http://localhost:8080/api/logs/raw?from=2026-11-16&to=2026-11-16&keyword=Failed
+###
+GET http://localhost:8080/api/logs/events?sourceIp=203.0.113.47
+
+### 10) 파싱 실패 로그 다시 파싱
+POST http://localhost:8080/api/parse/run
+Content-Type: application/json
+
+{}
+
+### 11) 보고서 생성 (PDF · CSV)
+POST http://localhost:8080/api/reports
+Content-Type: application/json
+
+{ "reportKind": "THREAT_ANALYSIS", "periodType": "WEEKLY", "startDate": "2026-11-10", "fileFormat": "PDF" }
+
+### 12) 로그아웃
+POST http://localhost:8080/api/auth/logout

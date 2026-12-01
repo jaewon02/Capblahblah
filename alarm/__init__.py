@@ -1,4 +1,4 @@
-"""경보기 SIEM — 5. 보안 위협 탐지 및 경보 관리 (Flask API + React 화면)."""
+"""경보기 SIEM 관리자 (Flask API + React 화면) — 기능정의서 2차 No 1–238."""
 import logging
 import os
 from datetime import datetime
@@ -41,6 +41,7 @@ def create_app(config=None, start_scheduler=True):
     app.config.from_object(Config)
     if config:
         app.config.update(config)
+    app.config["MAX_CONTENT_LENGTH"] = app.config["UPLOAD_MAX_MB"] * 1024 * 1024
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     db.init(app.config)
@@ -62,13 +63,33 @@ def create_app(config=None, start_scheduler=True):
         message = "요청한 주소를 찾을 수 없습니다." if e.code == 404 else "지원하지 않는 요청 방식입니다."
         return jsonify(message=message), e.code
 
-    # 디버그 모드 자동 재시작(reloader)일 때는 실제 실행 프로세스에서만 탐지 스레드를 띄운다
+    # 디버그 모드 자동 재시작(reloader)일 때는 실제 실행 프로세스에서만 백그라운드 스레드를 띄운다
     reloader_parent = app.debug and os.environ.get("WERKZEUG_RUN_MAIN") != "true"
-    if start_scheduler and app.config["DETECTION_ENABLED"] and not reloader_parent:
-        scheduler = DetectionScheduler(engine, app.config["DETECTION_INTERVAL_SEC"])
+    if start_scheduler and not reloader_parent:
+        _start_background(app, engine)
+    return app
+
+
+def _start_background(app, engine):
+    """탐지 엔진 · 파싱 엔진 · 1분 주기 작업 · Syslog 수신기. 모두 프로세스 1개 기준(처리 위치가 메모리에 있음)."""
+    cfg = app.config
+    if cfg["DETECTION_ENABLED"]:
+        scheduler = DetectionScheduler(engine, cfg["DETECTION_INTERVAL_SEC"])
         scheduler.start()
         app.extensions["detection_scheduler"] = scheduler
-    return app
+    if cfg["JOBS_ENABLED"]:
+        from .jobs import MinuteJobs
+        from .parser import ParseScheduler
+        parse = ParseScheduler(cfg["PARSE_INTERVAL_SEC"], cfg["PARSE_BATCH_SIZE"])
+        parse.start()
+        jobs = MinuteJobs()
+        jobs.start()
+        app.extensions.update(parse_scheduler=parse, minute_jobs=jobs)
+    if cfg["SYSLOG_ENABLED"]:
+        from .syslog import SyslogReceiver
+        receiver = SyslogReceiver(cfg["SYSLOG_HOST"], cfg["SYSLOG_UDP_PORT"], cfg["SYSLOG_TCP_PORT"])
+        receiver.start()
+        app.extensions["syslog_receiver"] = receiver
 
 
 def _register_frontend(app):

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { usePermissions } from '../auth.jsx';
 import { ALERT_STATUS, SEVERITIES, formatTime, severityLabel } from '../format.js';
 import { ErrorBox, SeverityBadge } from '../components/common.jsx';
 
@@ -19,6 +20,7 @@ const EMPTY_FILTER = { severity: '', from: '', to: '' };
 
 /** 경보 관리 (목업 Alerts.html · No 142–152) */
 export default function AlertsPage() {
+  const { canWrite } = usePermissions(); // 경보 처리는 관리자 · 분석가
   const [chip, setChip] = useState('all');
   const [input, setInput] = useState(EMPTY_FILTER);   // 입력 중인 검색 조건
   const [filter, setFilter] = useState(EMPTY_FILTER); // [검색]으로 적용된 조건
@@ -158,16 +160,18 @@ export default function AlertsPage() {
                     <td><span className={`b ${st.cls}`}>{st.label}</span></td>
                     <td>{a.falsePositive && <span className="b info">오탐</span>}</td>
                     <td style={{ textAlign: 'right' }}>
-                      {st.next && (
+                      {canWrite && st.next && (
                         <>
                           <button type="button" className="btn sm" disabled={busy} onClick={() => nextStatus(a)}>
                             {st.nextLabel}
                           </button>{' '}
                         </>
                       )}
-                      <button type="button" className="btn sm" disabled={busy} onClick={() => toggleFalsePositive(a)}>
-                        {a.falsePositive ? '오탐 해제' : '오탐 지정'}
-                      </button>
+                      {canWrite && (
+                        <button type="button" className="btn sm" disabled={busy} onClick={() => toggleFalsePositive(a)}>
+                          {a.falsePositive ? '오탐 해제' : '오탐 지정'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

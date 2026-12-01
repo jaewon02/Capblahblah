@@ -1,7 +1,8 @@
 """개발 전용 API (APP_PROFILE=dev 일 때만 등록).
 
-파싱 · 정규화 엔진(WBS 3.5)이 완성되기 전에 탐지 · 경보를 시험하기 위해
+수집 · 파싱 단계를 거치지 않고 탐지 · 경보만 바로 시험하기 위해
 collect_target · raw_log · normalized_event 에 테스트 데이터를 명세서 컬럼 그대로 넣는다.
+(수집부터 시험하려면 Syslog 로 보내거나 파일을 업로드한다 — README '동작 확인')
 """
 import hashlib
 from datetime import timedelta

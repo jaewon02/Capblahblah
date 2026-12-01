@@ -1,6 +1,9 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import { ROLE_LABEL } from '../format.js';
 
-// 미확인 경보 배지는 대시보드 기능(No 180–181, WBS 3.10)이라 메뉴에는 두지 않는다
 const MENU = [
   { to: '/dashboard', label: '대시보드' },
   { to: '/collect', label: '로그 수집 관리' },
@@ -12,7 +15,13 @@ const MENU = [
   { to: '/settings', label: '시스템 설정' },
 ];
 
+/** 로그인 후 화면 틀. 로그인하지 않았으면 로그인 화면으로 (No 14: 유효하지 않은 세션은 로그인 화면) */
 export default function Layout() {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (user === undefined) return <div className="login-wrap muted">불러오는 중…</div>;
+  if (user === null) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+
   return (
     <div className="shell">
       <aside className="side">
@@ -36,16 +45,54 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="side-foot">
-          {/* TODO: WBS 3.2 로그인 · 세션 연동 */}
-          <div style={{ fontSize: 13, fontWeight: 600 }}>admin</div>
-          <div className="muted" style={{ fontSize: 12 }}>세션 만료까지 [MM:SS]</div>
-          <a href="#" style={{ fontSize: 13 }}>로그아웃</a>
-        </div>
+        <SessionBox />
       </aside>
       <main className="main">
         <Outlet />
       </main>
+    </div>
+  );
+}
+
+/** 사용자 · 남은 세션 시간 · 로그아웃 (No 9–16) */
+function SessionBox() {
+  const { user, setUser, logout } = useAuth();
+  const location = useLocation();
+  const [now, setNow] = useState(Date.now());
+
+  // 화면 이동 시(=활동) 세션 만료 시각을 다시 받는다
+  useEffect(() => {
+    const t = setTimeout(() => api.me({ background: true }).then(setUser).catch(() => {}), 800);
+    return () => clearTimeout(t);
+  }, [location.pathname, setUser]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const left = Math.max(0, Math.floor((new Date(user.expiresAt).getTime() - now) / 1000));
+
+  // 만료 시각이 지나면 서버에 확인 → 401 이면 로그인 화면으로 안내 (No 16)
+  useEffect(() => {
+    if (left === 0) api.me({ background: true }).then(setUser).catch(() => {});
+  }, [left, setUser]);
+
+  const mm = String(Math.floor(left / 60)).padStart(2, '0');
+  const ss = String(left % 60).padStart(2, '0');
+  return (
+    <div className="side-foot">
+      <div style={{ fontSize: 13, fontWeight: 600 }}>
+        {user.displayName} <span className="muted" style={{ fontWeight: 400 }}>({user.loginId})</span>
+      </div>
+      <div className="muted" style={{ fontSize: 12 }}>{ROLE_LABEL[user.role] ?? user.role}</div>
+      <div className="muted" style={{ fontSize: 12 }} aria-live="off">
+        세션 만료까지 <span className="mono" style={{ color: left < 120 ? 'var(--high)' : undefined }}>{mm}:{ss}</span>
+      </div>
+      <div className="row" style={{ gap: 12 }}>
+        <Link to="/account" style={{ fontSize: 13 }}>비밀번호 변경</Link>
+        <button type="button" className="linkish" style={{ fontSize: 13 }} onClick={logout}>로그아웃</button>
+      </div>
     </div>
   );
 }

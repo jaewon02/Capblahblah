@@ -5,3 +5,7 @@ psycopg-pool>=3.2,<4
 waitress>=3.0,<4
 # Windows에는 시간대 DB가 없어 Asia/Seoul(KST) 계산에 필요
 tzdata>=2024.1
+# 비밀번호 해시 (No 23–24: Argon2id 또는 bcrypt)
+bcrypt>=4.1,<6
+# 보고서 PDF 생성 (No 206, 내장 한글 CID 글꼴 사용)
+reportlab>=4.2,<6

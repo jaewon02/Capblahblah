@@ -1,8 +1,8 @@
-"""공통: 오류, 위험 등급, 시간대, 현재 사용자, 관리자 작업 이력."""
-from datetime import datetime, timezone
+"""공통: 오류, 위험 등급, 시간대, 기간 · 페이지, 설정값, 현재 사용자, 관리자 작업 이력."""
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from flask import has_request_context, request
+from flask import current_app, g, has_app_context, has_request_context, request
 
 from . import db
 
@@ -37,6 +37,10 @@ class ApiError(Exception):
     def bad_request(cls, message):
         return cls(400, message)
 
+    @classmethod
+    def forbidden(cls, message="이 작업을 할 권한이 없습니다."):
+        return cls(403, message)
+
 
 def now_utc():
     return datetime.now(timezone.utc)
@@ -53,12 +57,67 @@ def truncate(s, n):
     return s if s is None or len(s) <= n else s[:n]
 
 
+def parse_date(s, label):
+    """'YYYY-MM-DD' → date. 비어 있으면 None, 형식 오류는 ApiError(400)."""
+    if not s:
+        return None
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        raise ApiError.bad_request(f"{label} 형식은 YYYY-MM-DD 입니다.") from None
+
+
+def kst_day_start(d):
+    """KST 날짜 d 의 00:00 (TIMESTAMPTZ 비교용)."""
+    return datetime.combine(d, time.min, KST)
+
+
+def date_clauses(column, start, end, clauses, args):
+    """기간 조건(KST 날짜, 종료일 당일 포함)을 WHERE 절 목록에 더한다."""
+    if start:
+        clauses.append(f"{column} >= %s")
+        args.append(kst_day_start(start))
+    if end:
+        clauses.append(f"{column} < %s")
+        args.append(kst_day_start(end + timedelta(days=1)))
+
+
+def paging(page, size, max_size=200):
+    page = max(page or 0, 0)
+    size = min(max(size or 50, 1), max_size)
+    return page, size
+
+
+def page_result(rows, total, page, size):
+    return {"content": rows, "totalElements": total, "page": page, "size": size}
+
+
+def reference_now():
+    """화면 기준 '현재' 시각. REFERENCE_TIME 을 지정하면 그 시각(더미 데이터 시험용), 아니면 실제 현재 시각."""
+    if has_app_context():
+        ref = current_app.config.get("REFERENCE_TIME")
+        if ref:
+            return ref
+    return now_utc()
+
+
+# ───────────── 시스템 설정값 (TB_25) ─────────────
+
+def get_setting(conn, key, default=None):
+    row = conn.execute("SELECT setting_value FROM system_setting WHERE setting_key = %s", (key,)).fetchone()
+    return default if row is None or row["setting_value"] is None else row["setting_value"]
+
+
 # ───────────── 현재 사용자 ─────────────
-# TODO: WBS 3.2(로그인 · 인증 · 세션) 완료 후 admin_session 의 user_id 를 반환하도록 교체.
-#       그 전까지 admin_user 행이 없으므로 user_id 컬럼(created_by, actor_id 등)에는 NULL 이 기록된다.
+# 로그인 세션(auth.py)이 요청마다 g.user 에 admin_user 행을 넣는다. 요청 밖(백그라운드 작업)이면 None.
+
+def current_user():
+    return getattr(g, "user", None) if has_request_context() else None
+
 
 def current_user_id():
-    return None
+    user = current_user()
+    return None if user is None else user["user_id"]
 
 
 def client_ip():
@@ -70,17 +129,24 @@ def client_ip():
 AUDIT_CREATE = "CREATE"
 AUDIT_UPDATE = "UPDATE"
 AUDIT_DELETE = "DELETE"
+AUDIT_APPROVE = "APPROVE"
+AUDIT_REJECT = "REJECT"
+AUDIT_LOCK = "LOCK"
+AUDIT_PASSWORD_CHANGE = "PASSWORD_CHANGE"
 
 
-def audit(conn, menu, action, target_table, target_id, before, after, summary):
-    """호출한 쪽 트랜잭션 안에서 기록된다. 업무 변경이 롤백되면 이력도 함께 롤백."""
+def audit(conn, menu, action, target_table, target_id, before, after, summary, user_id=None):
+    """호출한 쪽 트랜잭션 안에서 기록된다. 업무 변경이 롤백되면 이력도 함께 롤백.
+
+    user_id 를 주지 않으면 현재 로그인 사용자(요청 밖이면 NULL = 시스템 작업).
+    """
     conn.execute(
         """
         INSERT INTO admin_audit_log (user_id, menu, action, target_table, target_id,
                                      before_value, after_value, summary, client_ip)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::inet)
         """,
-        (current_user_id(), menu, action, target_table,
+        (user_id if user_id is not None else current_user_id(), menu, action, target_table,
          None if target_id is None else str(target_id),
          db.jsonb(_json_safe(before)), db.jsonb(_json_safe(after)),
          truncate(summary, 500), client_ip()),
