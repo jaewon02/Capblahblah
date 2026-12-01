@@ -10,7 +10,7 @@
 from collections import Counter
 from datetime import timedelta
 
-from . import stats
+from . import events, stats
 from .common import (
     AUDIT_APPROVE, AUDIT_CREATE, AUDIT_REJECT, KST, SEVERITIES, ApiError, audit, blank_to_none, current_user,
     date_clauses, iso, page_result, paging,
@@ -148,6 +148,10 @@ def threat_analysis(conn, threat_id):
         "relatedIpEventCount": same_ip,
         "relatedUserEventCount": same_user,
         "overrides": list_overrides(conn, threat_id=threat_id, size=50)["content"],
+        # 관련 로그 원문 (No 91) — 최근 5건
+        "logs": [{"eventId": r["event_id"], "eventTime": iso(r["event_time"]), "raw": r["raw_message"]}
+                 for r in events.related_logs(conn, threat_id, 5)],
+        "linkedLogCount": events.count_links(conn, threat_id),
     }
 
 

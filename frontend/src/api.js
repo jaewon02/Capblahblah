@@ -115,6 +115,7 @@ export const api = {
   saveSettings: (values) => request('PUT', '/api/settings', values),
   storage: () => get('/api/settings/storage'),
   purgeNow: () => request('POST', '/api/settings/storage/purge'),
+  dropMonth: (month) => request('DELETE', `/api/settings/storage/months/${month}`),
   alertPolicies: () => get('/api/settings/alert-policies'),
   saveAlertPolicy: (severity, body) => request('PUT', `/api/settings/alert-policies/${severity}`, body),
   systemInfo: () => get('/api/settings/system'),

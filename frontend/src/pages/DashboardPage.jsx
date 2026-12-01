@@ -92,8 +92,8 @@ export default function DashboardPage() {
           {show('trend') && (
             <div className="grid wide">
               <div className="card">
-                <h2>시간대별 이벤트 (최근 24시간)</h2>
-                <TrendChart series={data.hourlyTrend} labelEvery={3} title="시간대별 이벤트 그래프" />
+                <h2>시간대별 이벤트 (최근 {data.hourlyTrend.length}시간)</h2>
+                <TrendChart series={data.hourlyTrend} labelEvery={data.hourlyTrend.length > 24 ? 24 : 3} title="시간대별 이벤트 그래프" />
               </div>
               <div className="card">
                 <h2>일자별 이벤트 (최근 7일)</h2>
@@ -151,7 +151,7 @@ export default function DashboardPage() {
                   <table>
                     <thead><tr><th>탐지 시각</th><th>규칙</th><th>대상</th><th>등급</th></tr></thead>
                     <tbody>
-                      {data.recentThreats.length === 0 && <tr><td colSpan={4} className="empty">탐지된 위협이 없습니다.</td></tr>}
+                      {data.recentThreats.length === 0 && <tr><td colSpan={4} className="empty">조회 기간에 탐지된 위협이 없습니다.</td></tr>}
                       {data.recentThreats.map((t) => (
                         <tr key={t.threatId}>
                           <td className="mono">{formatTime(t.detectedAt)}</td>
@@ -175,7 +175,7 @@ export default function DashboardPage() {
                   <table>
                     <thead><tr><th>경보</th><th>발생 시각</th><th>등급</th><th>상태</th></tr></thead>
                     <tbody>
-                      {data.alerts.recent.length === 0 && <tr><td colSpan={4} className="empty">경보가 없습니다.</td></tr>}
+                      {data.alerts.recent.length === 0 && <tr><td colSpan={4} className="empty">조회 기간에 발생한 경보가 없습니다.</td></tr>}
                       {data.alerts.recent.map((a) => (
                         <tr key={a.alertId} className={a.falsePositive ? 'fp' : ''}>
                           <td className="wrap" style={{ minWidth: 200 }}>

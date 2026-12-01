@@ -188,6 +188,20 @@ function LogsTab() {
     }
   };
 
+  // 사용자 수동 삭제 (시트1 LG_01_06): 지난 달을 월 단위로 삭제
+  const dropMonth = async (month) => {
+    if (!window.confirm(`${month.replace('_', '-')} 의 원본 로그 · 파싱 결과 · 정규화 이벤트를 모두 삭제할까요?\n삭제한 로그는 되돌릴 수 없고, 삭제 내역은 관리자 작업 이력에 기록됩니다.`)) return;
+    setError(null);
+    try {
+      const r = await api.dropMonth(month);
+      setNotice(`${month.replace('_', '-')} 로그 삭제: ${Object.entries(r.rows).map(([k, v]) => `${k} ${v.toLocaleString()}건`).join(', ')}`);
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  const thisMonth = new Date().toISOString().slice(0, 7).replace('-', '_');
   const expired = storage?.partitions.filter((p) => p.expired).length ?? 0;
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -213,7 +227,7 @@ function LogsTab() {
             </div>
             <div className="scroll">
               <table>
-                <thead><tr><th>파티션</th><th>기간 (UTC)</th><th className="num">추정 행 수</th><th className="num">크기</th><th>상태</th></tr></thead>
+                <thead><tr><th>파티션</th><th>기간 (UTC)</th><th className="num">추정 행 수</th><th className="num">크기</th><th>상태</th><th><span className="sr-only">삭제</span></th></tr></thead>
                 <tbody>
                   {storage.partitions.map((p) => (
                     <tr key={p.name}>
@@ -222,6 +236,12 @@ function LogsTab() {
                       <td className="num">{p.estimatedRows.toLocaleString()}</td>
                       <td className="num">{formatBytes(p.bytes)}</td>
                       <td>{p.expired ? <Badge cls="med">삭제 대상</Badge> : <Badge cls="ok">보관</Badge>}</td>
+                      <td>
+                        {/* 월 단위 수동 삭제 버튼은 원본 로그 파티션 행에만 (세 테이블의 같은 달을 함께 삭제) */}
+                        {isAdmin && p.table === 'raw_log' && p.name.slice(-7) < thisMonth && (
+                          <button type="button" className="btn sm danger" onClick={() => dropMonth(p.name.slice(-7))}>이 달 로그 삭제</button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

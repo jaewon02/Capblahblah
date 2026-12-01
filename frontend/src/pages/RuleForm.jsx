@@ -21,12 +21,13 @@ const toApiCondition = (c) => ({
 
 const splitList = (s) => s.split(',').map((v) => v.trim()).filter(Boolean);
 
-function initialForm(rule) {
+function initialForm(rule, defaults) {
   if (!rule) {
-    // 시간 창 · 임계 횟수 기본값 = system_setting detect.default_window_sec(300) · detect.default_threshold(10)
+    // 시간 창 · 임계 횟수 기본값 = system_setting detect.default_window_sec · detect.default_threshold (시스템 설정 › 경보 설정)
     return {
       name: '', description: '', detectMethod: 'THRESHOLD', logTypeCode: '', eventTypeCode: '',
-      groupBy: 'SOURCE_IP', windowMin: '5', thresholdCount: '10', severity: 'HIGH', suppressMin: '0',
+      groupBy: 'SOURCE_IP', windowMin: String((defaults?.windowSec ?? 300) / 60),
+      thresholdCount: String(defaults?.threshold ?? 10), severity: 'HIGH', suppressMin: '0',
       mitreTechnique: '', conditions: [], exceptIps: '', exceptUsers: '',
     };
   }
@@ -52,8 +53,8 @@ function initialForm(rule) {
 const toNumber = (s) => (s === '' || s == null ? null : Number(s));
 
 /** 규칙 등록 · 수정 폼 (No 120–121, 125). 입력 길이는 테이블 명세서 컬럼 길이 기준. */
-export default function RuleForm({ rule, logTypes, eventTypes, onSaved, onCancel }) {
-  const [form, setForm] = useState(() => initialForm(rule));
+export default function RuleForm({ rule, logTypes, eventTypes, defaults, onSaved, onCancel }) {
+  const [form, setForm] = useState(() => initialForm(rule, defaults));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 

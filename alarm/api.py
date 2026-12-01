@@ -566,6 +566,14 @@ def setting_purge():
     return jsonify(dropped=dropped)
 
 
+@bp.delete("/settings/storage/months/<month>")
+@roles(*ADMIN)
+def setting_drop_month(month):
+    """수집 로그 사용자 수동 삭제 (시트1 LG_01_06): 지난 달의 월 파티션을 통째로 삭제."""
+    with db.transaction() as conn:
+        return jsonify(maintenance.drop_month(conn, month))
+
+
 @bp.get("/settings/alert-policies")
 def policy_list():
     with db.transaction() as conn:

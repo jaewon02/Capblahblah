@@ -1,14 +1,16 @@
-"""파티션 · 보관 정책 (WBS 2.6 · No 219–221).
+"""파티션 · 보관 정책 (WBS 2.6 · No 219–221 · LG_01_06).
 
 - 월 파티션 자동 생성: raw_log · parse_result · normalized_event 의 이번 달부터 AHEAD_MONTHS 개월 뒤까지 (경계는 UTC)
 - 보관 기간 경과 삭제: 상한 경계가 (현재 - log.retention_days) 이전인 파티션을 통째로 DROP (명세서 개요 '삭제 정책')
   실행 시각은 log.purge_time (KST, 예: "03:00").
+- 사용자 수동 삭제 (시트1 LG_01_06): 관리자가 지난 달을 골라 세 테이블의 해당 월 파티션을 함께 DROP.
+  이번 달 · 앞으로 올 달은 적재 중이라 삭제할 수 없다.
 """
 import logging
 import re
 from datetime import datetime, timedelta, timezone
 
-from .common import AUDIT_DELETE, audit, get_setting, now_utc
+from .common import AUDIT_DELETE, ApiError, audit, get_setting, now_utc
 
 log = logging.getLogger(__name__)
 
@@ -82,3 +84,23 @@ def purge(conn, user_id=None):
               f"보관 기간({days}일) 경과 로그 파티션 삭제: {', '.join(names)}", user_id=user_id)
         log.info("보관 기간 경과 파티션 삭제: %s", ", ".join(names))
     return [p["name"] for p in dropped]
+
+
+def drop_month(conn, month):
+    """사용자 수동 삭제: month('YYYY_MM')의 raw_log · parse_result · normalized_event 파티션을 DROP (관리자 이력 기록)."""
+    if not re.fullmatch(r"\d{4}_(0[1-9]|1[0-2])", month or ""):
+        raise ApiError.bad_request("삭제할 월은 YYYY_MM 형식입니다.")
+    start = datetime(int(month[:4]), int(month[5:]), 1, tzinfo=timezone.utc)
+    if start >= _month_start(now_utc()):
+        raise ApiError.bad_request("이번 달과 앞으로 올 달의 로그는 적재 중이라 삭제할 수 없습니다.")
+    names = [p["name"] for p in partitions(conn) if p["name"].endswith(f"_{month}")]
+    if not names:
+        raise ApiError.not_found(f"{month} 로그 파티션")
+    rows = {}
+    for name in names:
+        rows[name] = conn.execute(f"SELECT count(*) AS n FROM {name}").fetchone()["n"]
+        conn.execute(f"DROP TABLE {name}")
+    audit(conn, "시스템 설정", AUDIT_DELETE, "raw_log", month, {"partitions": rows}, None,
+          f"로그 수동 삭제: {month[:4]}-{month[5:]} ({', '.join(f'{k} {v:,}건' for k, v in rows.items())})")
+    log.info("로그 수동 삭제: %s", ", ".join(names))
+    return {"month": month, "dropped": names, "rows": rows}

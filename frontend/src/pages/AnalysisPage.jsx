@@ -188,6 +188,12 @@ function ThreatDetail({ threatId, onChanged }) {
         <span>{detail.alertNo ? <Link to="/alerts">{detail.alertNo} ({ALERT_STATUS[detail.alertStatus].label}{detail.falsePositive ? ' · 오탐' : ''})</Link> : '생성 안 됨'}</span>
       </div>
 
+      {/* 관련 로그 원문 (No 91) */}
+      <div className="field">
+        <label>관련 로그 원문 (최근 {detail.logs.length}건{detail.linkedLogCount > detail.logs.length ? ` / 전체 ${detail.linkedLogCount}건` : ''})</label>
+        <pre className="code" style={{ maxHeight: 160 }}>{detail.logs.map((l) => l.raw).filter(Boolean).join('\n') || '연결된 로그가 없습니다.'}</pre>
+      </div>
+
       {/* 이벤트 흐름 3줄 요약 (No 95–96) */}
       <div className="field">
         <div className="card-head" style={{ marginBottom: 0 }}>

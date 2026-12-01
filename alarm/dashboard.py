@@ -86,12 +86,12 @@ def dashboard(conn, period=None):
         "to": iso(end),
         "collect": _collect(conn, start, end),
         "events": _events(conn, start, end),
-        "hourlyTrend": _trend(conn, end, hours=True),
+        "hourlyTrend": _trend(conn, end, hours=True, span=period),
         "dailyTrend": _trend(conn, end, hours=False),
         "attackTypeTop5": _attack_types(conn, start, end),
         "attackIpTop5": _attack_ips(conn, start, end),
-        "recentThreats": _recent_threats(conn, end),
-        "alerts": _alerts(conn, end),
+        "recentThreats": _recent_threats(conn, start, end),
+        "alerts": _alerts(conn, start, end),
     }
 
 
@@ -119,16 +119,21 @@ def _events(conn, start, end):
     }
 
 
-def _trend(conn, end, hours):
-    """시간대별(최근 24시간) · 일자별(최근 7일) 이벤트 그래프 (No 163–166). 시각은 KST."""
+def _trend(conn, end, hours, span="24H"):
+    """시간대별 · 일자별 이벤트 그래프 (No 163–166). 시각은 KST.
+
+    시간대별은 조회 기간을 따른다(No 184): 1H · 24H = 최근 24시간, 7D = 최근 168시간.
+    1시간을 1시간 단위로 그리면 막대 1–2개뿐이라 1H 도 24시간으로 보여 준다. 일자별은 항상 최근 7일.
+    """
     if hours:
+        count = 168 if span == "7D" else 24
         last = stats.floor_hour(end)
-        start = last - timedelta(hours=23)
-        buckets = [start + timedelta(hours=i) for i in range(24)]
+        start = last - timedelta(hours=count - 1)
+        buckets = [start + timedelta(hours=i) for i in range(count)]
         counts = stats.counts(conn, start, end, [
             ("b", "s.bucket_hour", "date_trunc('hour', e.event_time)"),
             ("rated", "(s.severity <> 'NONE')", "(e.severity IS NOT NULL)")])
-        label = lambda b: b.astimezone(KST).strftime("%H시")  # noqa: E731
+        label = (lambda b: b.astimezone(KST).strftime("%m-%d %H시")) if count > 24 else             (lambda b: b.astimezone(KST).strftime("%H시"))  # noqa: E731
         key = lambda b: b  # noqa: E731
     else:
         today = end.astimezone(KST).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -169,23 +174,24 @@ def _attack_ips(conn, start, end):
             for r in rows]
 
 
-def _recent_threats(conn, end, limit=8):
-    """최근 위협 이벤트 목록 (No 176): 최신순, 클릭 시 상세로 이동."""
+def _recent_threats(conn, start, end, limit=8):
+    """최근 위협 이벤트 목록 (No 176): 조회 기간 안, 최신순, 클릭 시 상세로 이동."""
     rows = conn.execute(
         """
         SELECT t.threat_id, t.threat_no, t.detected_at, t.severity, t.group_key, r.name AS rule_name
           FROM threat_event t LEFT JOIN detection_rule r ON r.rule_id = t.rule_id
-         WHERE t.detected_at <= %s ORDER BY t.detected_at DESC LIMIT %s
-        """, (end, limit)).fetchall()
+         WHERE t.detected_at > %s AND t.detected_at <= %s ORDER BY t.detected_at DESC LIMIT %s
+        """, (start, end, limit)).fetchall()
     return [{"threatId": r["threat_id"], "threatNo": r["threat_no"], "detectedAt": iso(r["detected_at"]),
              "severity": r["severity"], "groupKey": r["group_key"], "ruleName": r["rule_name"]} for r in rows]
 
 
-def _alerts(conn, end, limit=8):
-    """실시간 경보(최근 발생 경보) · 미처리 경보(미확인 건수) (No 178–181)."""
+def _alerts(conn, start, end, limit=8):
+    """실시간 경보(조회 기간의 최근 발생 경보) · 미처리 경보(미확인 건수 — 기간과 무관한 현재 처리 대기 건수) (No 178–181)."""
     rows = conn.execute(
         "SELECT alert_id, alert_no, created_at, severity, title, status, is_false_positive FROM alert "
-        "WHERE created_at <= %s ORDER BY created_at DESC, alert_id DESC LIMIT %s", (end, limit)).fetchall()
+        "WHERE created_at > %s AND created_at <= %s ORDER BY created_at DESC, alert_id DESC LIMIT %s",
+        (start, end, limit)).fetchall()
     unacked = conn.execute("SELECT count(*) AS n FROM alert WHERE status = 'NEW' AND NOT is_false_positive"
                            ).fetchone()["n"]
     return {

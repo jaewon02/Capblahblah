@@ -5,7 +5,8 @@
 - 기능정의서 2차 (`SIEM 관리자페이지 기능정의서` 시트 No 1–238, 시트1 LG_01_01–06 · LO_02_01)
 - WBS (`경보기_SIEM_WBS_인증테이블_연계_전제원.xlsx`) · 목업 `Rules.html` · `Alerts.html`
 
-기준 문서(엑셀 3개)와 DB 덤프는 팀 내부 자료라 저장소에 올리지 않습니다. 팀원에게 **`경보기_SIEM_팀문서_*.zip`** · **`경보기_SIEM_더미데이터_*.zip`** 을 따로 받으십시오.
+기준 문서(엑셀 3개)와 팀 DB 덤프(`db_dump/`)는 팀 내부 자료라 저장소에 올리지 않습니다. 팀원에게 **`경보기_SIEM_팀문서_*.zip`** · **`경보기_SIEM_더미데이터_*.zip`** 을 따로 받으십시오. 기능 테스트용 더미 덤프(`db/dummy/`)만 저장소에 포함되어 있습니다.
+업로드 로그 파일과 생성한 보고서는 `STORAGE_DIR`(기본 `./storage`)에 쌓이며 저장소에서 제외됩니다(`.gitignore`).
 
 ```
 run.py              실행 진입점 (python run.py)
@@ -178,7 +179,7 @@ $u = New-Object Net.Sockets.UdpClient; $t = (Get-Date).ToString('MMM dd HH:mm:ss
 | `/rules` 규칙 관리 · 탐지 결과 탭 | `/api/rules`, `/api/threats`, `/api/codes/log-types`, `/api/codes/event-types` |
 | `/alerts` 경보 관리 | `/api/alerts`, `/api/alerts/summary`, `/api/alerts/{id}/status`, `/api/alerts/{id}/false-positive` |
 | `/reports` | `/api/reports`, `/api/reports/{id}/download` |
-| `/settings` | `/api/settings`, `/api/settings/storage` (`/purge`), `/api/settings/alert-policies/{등급}`, `/api/settings/system`, `/api/settings/audit-logs`, `/api/settings/login-history` |
+| `/settings` | `/api/settings`, `/api/settings/storage` (`/purge`, `DELETE /months/{YYYY_MM}`), `/api/settings/alert-policies/{등급}`, `/api/settings/system`, `/api/settings/audit-logs`, `/api/settings/login-history` |
 
 ### 탐지 조건 형식 (명세서 예시 형식)
 ```json
@@ -207,13 +208,16 @@ evidence:       {"cond":"≥10회/5분","observed":"318회/5분"}
 | REST API 응답 형식 | JSON 배열(문자열 또는 객체 → 한 줄 JSON) 또는 줄 단위 텍스트. 토큰은 `SIEM_SECRET_<참조이름>` 환경변수에서 읽습니다. |
 | 파일 업로드 | UTF-8 → CP949 순서로 읽고, 둘 다 실패하면 수집 작업을 FAIL(인코딩 감지 실패)로 남깁니다. 같은 대상에 같은 파일(SHA-256)을 다시 올리면 거부합니다. |
 | 파싱 이벤트 유형 판별 | 규칙에 이벤트 유형이 없으면 추출 값(useradd → user_created, ACCEPT/DROP → fw_allow/fw_deny), 웹 응답 코드(403 · 404 · 그 외), 원문 문구(auditd)로 정합니다. 판별 실패는 `UNKNOWN_EVENT_TYPE` 실패 사유입니다. |
+| 관련 로그 원문 (No 91) | 분석 화면의 위협 상세에 근거 로그 원문 최근 5건과 전체 연결 건수를 보여 줍니다(전체 20건은 탐지 결과 탭). |
 | 3줄 요약 | 외부 AI 없이 근거 이벤트 · 같은 IP/계정의 이전 기록 · 이후 결과로 규칙 기반 문장을 만듭니다(무엇이 · 이전 기록 · 결과와 권고). |
 | 재정의 승인 | 위협 이벤트 · 경보 · 근거 정규화 이벤트의 등급을 요청 등급으로 바꾸고 해당 시간대 집계를 다시 계산합니다. |
 | 대시보드 집계 | 완료된 시간대는 `stat_event_hourly`, 진행 중인 시간과 아직 집계 안 된 시간은 원본에서 직접 셉니다. 공격 유형 TOP 5 = `event_type.attack_type` 이 있는 이벤트, 공격 IP TOP 5 = 그 이벤트의 출발지 IP. |
+| 대시보드 조회 기간 (No 184) | 현황 · 분포 · TOP 5 · 최근 탐지 · 최근 경보가 선택한 기간(1H · 24H · 7D)을 따릅니다. 시간대별 그래프는 1H · 24H 는 최근 24시간, 7D 는 최근 168시간이고, 일자별 그래프는 항상 최근 7일입니다(1시간 · 하루로는 막대가 1–2개뿐). 미확인 경보 건수는 기간과 무관한 현재 처리 대기 건수입니다. |
 | 보고서 항목 | 보안 현황: 기간별 이벤트 통계 · 수집 대상별 로그 통계 / 위협 분석: 등급별 위협 · 공격 유형별 통계 · 상위 IP 10개. 주간 = 시작일부터 7일, 월간 = 시작일이 속한 달. |
 | 보관 정책 · 파티션 | 매일 `log.purge_time`(KST)에 상한 경계가 보관 기간보다 오래된 월 파티션을 DROP 하고 관리자 이력에 남깁니다. 다음 3개월 파티션은 자동 생성합니다(경계는 UTC). |
+| 수집 로그 수동 삭제 (시트1 LG_01_06) | 명세서 삭제 정책(파티션 단위 DROP)에 맞춰 관리자가 **지난 달**을 골라 `raw_log` · `parse_result` · `normalized_event` 의 그 달 파티션을 함께 삭제합니다. 이번 달과 앞으로 올 달은 적재 중이라 막습니다. 건수와 함께 관리자 이력에 남습니다. |
 | 로그 저장 현황 | DB 서버 디스크를 직접 알 수 없어 `STORAGE_QUOTA_GB` 대비 DB 크기로 사용률을 보여 줍니다. |
-| 설정 변경 범위 | 화면에서 바꿀 수 있는 `system_setting` 키는 코드 정의 시트의 8개이며 키마다 허용 범위가 있습니다. |
+| 설정 변경 범위 | 화면에서 바꿀 수 있는 `system_setting` 키는 코드 정의 시트의 8개이며 키마다 허용 범위가 있습니다. 탐지 임계값(`detect.default_window_sec` · `detect.default_threshold`, No 227–228)은 탐지 규칙 등록 화면의 시간 창 · 임계 횟수 기본값으로 쓰입니다. |
 
 ### 더미 데이터 관련 알려진 사항
 - 더미 파싱 규칙 `auditd 상태 변경` 의 추출 패턴(`...Service|rule deleted.*)$`)은 원문 끝의 마침표(`Service.`) 때문에 실제로는 일치하지 않습니다. 더미의 `auditd_stopped` 이벤트는 생성 스크립트가 직접 넣은 것이라, 같은 원문을 다시 파싱하면 `MISSING_FIELD` 로 실패합니다. 규칙의 패턴을 `Service\.?` 로 고쳐야 합니다.

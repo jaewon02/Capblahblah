@@ -11,7 +11,7 @@ export default function RulesPage() {
   const { isAdmin } = usePermissions(); // 규칙 등록 · 수정 · 삭제 · 활성화는 설정 변경(관리자)
   const [tab, setTab] = useState('rules');
   const [rules, setRules] = useState([]);
-  const [codes, setCodes] = useState({ logTypes: [], eventTypes: [] });
+  const [codes, setCodes] = useState({ logTypes: [], eventTypes: [], defaults: null });
   const [editing, setEditing] = useState(null); // null = 신규 등록
   const [formKey, setFormKey] = useState(0);
   const [error, setError] = useState(null);
@@ -22,8 +22,13 @@ export default function RulesPage() {
 
   useEffect(() => {
     loadRules();
-    Promise.all([api.logTypes(), api.eventTypes()])
-      .then(([logTypes, eventTypes]) => setCodes({ logTypes, eventTypes }))
+    Promise.all([api.logTypes(), api.eventTypes(), api.settings()])
+      .then(([logTypes, eventTypes, settings]) => {
+        const value = (key) => settings.find((s) => s.key === key)?.value;
+        // 신규 규칙의 시간 창 · 임계 횟수 기본값 (No 227–228)
+        const defaults = { windowSec: value('detect.default_window_sec'), threshold: value('detect.default_threshold') };
+        setCodes({ logTypes, eventTypes, defaults });
+      })
       .catch((e) => setError(e.message));
   }, [loadRules]);
 
@@ -129,8 +134,9 @@ export default function RulesPage() {
           </div>
           {isAdmin ? (
           <RuleForm
-            key={formKey}
+            key={`${formKey}-${codes.defaults ? 1 : 0}`}
             rule={editing}
+            defaults={codes.defaults}
             logTypes={codes.logTypes}
             eventTypes={codes.eventTypes}
             onSaved={onSaved}
