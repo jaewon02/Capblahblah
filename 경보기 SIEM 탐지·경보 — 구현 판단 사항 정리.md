@@ -1,6 +1,8 @@
 # 경보기 SIEM 탐지·경보 — 구현 판단 사항 정리
 
-2026-11-10
+2026-11-10 (2026-12-01 갱신: 전체 기능 구현에 따라 바뀐 항목 반영)
+
+> 이 문서는 WBS 5(탐지 · 경보) 구현 당시의 판단 기록입니다. 나머지 영역(인증 · 수집 · 파싱 · 분석 · 대시보드 · 보고서 · 설정)에서 정한 사항은 README.md 의 '명세서에 없어서 정한 것' 표를 보십시오.
 
 ## 개요
 
@@ -84,8 +86,8 @@ WBS 5(보안 위협 탐지 및 경보 관리)를 구현하면서 기준 문서�
 | 메뉴 배지 | 넣지 않음. 미확인 경보 건수는 대시보드 기능(No 180–181, WBS 3.10) 범위 |
 | 경보 검색 기간 | 날짜는 KST 기준, 종료일 당일 포함. 비우면 전체 기간 |
 | 목록 크기 | 경보 50건씩 페이지, 탐지 결과 100건 |
-| 다른 메뉴 6개 | "준비 중" 화면만 표시(다른 담당 영역) |
-| API 경로 | /api/rules, /api/threats, /api/alerts, /api/alerts/summary, /api/codes. 오류는 {"message"} 형식 |
+| 다른 메뉴 6개 | ~~"준비 중" 화면만 표시~~ → 2026-12-01 전체 구현 완료. 대시보드 · 로그 수집 · 로그 조회 · 분석 · 보고서 · 시스템 설정 화면 제공 |
+| API 경로 | /api/rules, /api/threats, /api/alerts, /api/alerts/summary, /api/codes. 오류는 {"message"} 형식. 2026-12-01부터 로그인 세션 필요(/api/dev/** 제외), 규칙 등록 · 수정 · 삭제는 ADMIN, 경보 처리는 ADMIN · ANALYST |
 | 테스트 API | /api/dev/simulate/{시나리오}, /api/dev/detect. dev 프로필에서만 동작, 테스트용 수집 대상(bastion · db-01 · web-01)을 자동 생성 |
 
 ## 개발 환경
@@ -98,6 +100,6 @@ DBMS(PostgreSQL 16)는 명세서 개요에 명시된 값이고, 아래는 문서
 | 패키지명 | alarm (실행: python run.py, 포트 8080) |
 | DB 접근 방식 | ORM 없이 SQL 직접 작성. 파티션 테이블(복합 PK) · JSONB · INET을 그대로 다루기 위함 |
 | 프로필 | 환경변수 APP_PROFILE = dev(기본, 테스트 API 켜짐) / prod |
-| 작업자 ID | 로그인(WBS 3.2) 연동 전이라 created\_by · updated\_by · actor\_id · admin\_audit\_log.user\_id가 NULL로 기록됨. alarm/common.py의 current\_user\_id() 교체 필요 |
+| 작업자 ID | ~~로그인 연동 전이라 NULL로 기록~~ → 2026-12-01 로그인(WBS 3.2) 연동 완료. created\_by · updated\_by · actor\_id · admin\_audit\_log.user\_id에 로그인 사용자 ID가 기록됨. 탐지 엔진 등 시스템 자동 작업만 NULL |
 | 가정 · 이슈 #3 · #5 | 명세서 설계대로 상태 · 오탐 분리, 위험 등급 원천은 threat\_event.severity |
 | DB 비밀번호 | 로컬 개발용 siem 계정 비밀번호가 create-database.sql에 평문으로 들어 있음. 다른 환경에서는 변경 필요 |
